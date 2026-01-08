@@ -1,0 +1,102 @@
+services:
+  mongodb:
+    image: mongo:latest
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - iot_network
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks:
+      - iot_network
+
+  prometheus:
+    image: prom/prometheus:v2.52.0
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - iot_network
+    depends_on:
+      - iot_controller
+      - rule_engine
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    networks:
+      - iot_network
+    depends_on:
+      - prometheus
+
+  iot_controller:
+    build: ./iot_controller
+    ports:
+      - "8000:8000"
+    depends_on:
+      mongodb:
+        condition: service_started
+      rabbitmq:
+        condition: service_started
+    environment:
+      - MONGODB_URL=mongodb://mongodb:27017/iot_db
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
+    networks:
+      iot_network:
+        aliases:
+          - iot-controller
+
+  rule_engine:
+    build: ./rule_engine
+    ports:
+      - "8001:8001"
+    depends_on:
+      mongodb:
+        condition: service_started
+      rabbitmq:
+        condition: service_started
+    environment:
+      - MONGODB_URL=mongodb://mongodb:27017/iot_db
+      - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
+    networks:
+      iot_network:
+        aliases:
+          - rule-engine
+
+  data_simulator:
+    build: ./data_simulator
+    depends_on:
+      - iot_controller
+    environment:
+      - CONTROLLER_URL=http://iot-controller:8000
+      - DEVICE_COUNT=55
+      - MESSAGE_FREQUENCY_MS=2000
+    networks:
+      - iot_network
+
+volumes:
+  mongodb_data:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  iot_network:
+    driver: bridge

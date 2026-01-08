@@ -1,0 +1,16 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: "iot_controller"
+    scrape_timeout: 10s
+    metrics_path: "/actuator/prometheus"
+    static_configs:
+      - targets: ["iot-controller:8000"]
+
+  - job_name: "rule_engine"
+    scrape_timeout: 10s
+    metrics_path: "/actuator/prometheus"
+    static_configs:
+      - targets: ["rule-engine:8001"]
